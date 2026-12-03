@@ -9,4 +9,9 @@
     <string name="msg_searching">Searching for \"%1$s\"</string>
     <string name="cd_poster">Movie poster</string>
     <string name="msg_no_result">No movie found</string>
+    <string name="menu_favorites">favority</string>
+    <string name="btn_add_favorite">Add to favority</string>
+    <string name="btn_remove_favorite">Revoke favority</string>
+    <string name="msg_no_favorites">No favority</string>
+    <string name="title_favorites">My favority</string>
 </resources>

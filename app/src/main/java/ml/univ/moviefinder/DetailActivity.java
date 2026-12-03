@@ -1,6 +1,7 @@
 package ml.univ.moviefinder;
 
 import android.os.Bundle;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -8,18 +9,24 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-import ml.univ.moviefinder.data.FavoritesStore;
+import com.bumptech.glide.Glide;
+
+import ml.univ.moviefinder.data.AppDatabase;
+import ml.univ.moviefinder.data.FavoriteDao;
+import ml.univ.moviefinder.data.MovieRepository;
 import ml.univ.moviefinder.databinding.ActivityDetailBinding;
+import ml.univ.moviefinder.model.Movie;
 
 public class DetailActivity extends AppCompatActivity {
 
     public static final String EXTRA_IMDB_ID = "extra_imdb_id";
-    public static final String EXTRA_TITLE = "extra_title";
-    public static final String EXTRA_YEAR = "extra_year";
 
     private ActivityDetailBinding binding;
     private String imdbId;
-    private FavoritesStore store;
+    private final MovieRepository repository = new MovieRepository();
+    private FavoriteDao dao;
+    private Movie currentMovie;      // film reçu de l'API
+    private boolean isFavorite;      // état actuel en base
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,21 +43,66 @@ public class DetailActivity extends AppCompatActivity {
         });
 
         imdbId = getIntent().getStringExtra(EXTRA_IMDB_ID);
-        binding.tvDetailTitle.setText(getIntent().getStringExtra(EXTRA_TITLE));
-        binding.tvDetailYear.setText(getIntent().getStringExtra(EXTRA_YEAR));
+        dao = AppDatabase.get(this).favoriteDao();
 
-        store = new FavoritesStore(this);
-        refreshFavoriteButton();
+        // Libellé du bouton : mis à jour automatiquement à chaque changement de la table
+        dao.countById(imdbId).observe(this, count -> {
+            isFavorite = count != null && count > 0;
+            binding.btnFavorite.setText(isFavorite
+                    ? R.string.btn_remove_favorite
+                    : R.string.btn_add_favorite);
+        });
 
         binding.btnFavorite.setOnClickListener(v -> {
-            store.toggle(imdbId);
-            refreshFavoriteButton();
+            if (currentMovie == null) return;   // détail pas encore chargé
+            Movie movie = currentMovie;
+            if (isFavorite) {
+                AppDatabase.IO.execute(() -> dao.delete(movie));
+            } else {
+                AppDatabase.IO.execute(() -> dao.insert(movie));
+            }
+        });
+
+        repository.detail(imdbId, new MovieRepository.ResultCallback<Movie>() {
+            @Override
+            public void onSuccess(Movie movie) {
+                currentMovie = movie;
+                showMovie(movie);
+            }
+
+            @Override
+            public void onError(String message) {
+                Toast.makeText(DetailActivity.this, message, Toast.LENGTH_LONG).show();
+            }
         });
     }
 
-    private void refreshFavoriteButton() {
-        binding.btnFavorite.setText(store.isFavorite(imdbId)
-                ? R.string.btn_remove_favorite
-                : R.string.btn_add_favorite);
+    private void showMovie(Movie movie) {
+        binding.tvDetailTitle.setText(valueOrDefault(movie.title));
+        binding.tvDetailYear.setText(valueOrDefault(movie.year));
+        binding.tvGenre.setText(valueOrDefault(movie.genre));
+        binding.tvDirector.setText(valueOrDefault(movie.director));
+        binding.tvRuntime.setText(valueOrDefault(movie.runtime));
+        binding.tvRating.setText(valueOrDefault(movie.imdbRating));
+        binding.tvPlot.setText(valueOrDefault(movie.plot));
+
+        String poster = movie.getPoster();
+        if (poster == null || poster.equals("N/A")) {
+            binding.ivDetailPoster.setImageResource(R.drawable.ic_movie_placeholder);
+        } else {
+            Glide.with(binding.ivDetailPoster)
+                    .load(poster)
+                    .placeholder(R.drawable.ic_movie_placeholder)
+                    .error(R.drawable.ic_movie_placeholder)
+                    .into(binding.ivDetailPoster);
+        }
+    }
+
+    // Affiche « Non renseigné » au lieu de N/A (déplacé dans MovieFormatter à la séance 5)
+    private String valueOrDefault(String value) {
+        if (value == null || value.trim().isEmpty() || value.equalsIgnoreCase("N/A")) {
+            return "Non renseigné";
+        }
+        return value.trim();
     }
 }

@@ -11,21 +11,14 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-
 import ml.univ.moviefinder.adapter.MovieAdapter;
-import ml.univ.moviefinder.data.FavoritesStore;
+import ml.univ.moviefinder.data.AppDatabase;
 import ml.univ.moviefinder.databinding.ActivityFavoritesBinding;
-import ml.univ.moviefinder.model.FakeData;
-import ml.univ.moviefinder.model.Movie;
 
 public class FavoritesActivity extends AppCompatActivity {
 
     private ActivityFavoritesBinding binding;
     private MovieAdapter adapter;
-    private FavoritesStore store;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,36 +34,20 @@ public class FavoritesActivity extends AppCompatActivity {
             return insets;
         });
 
-        store = new FavoritesStore(this);
-
         adapter = new MovieAdapter(movie -> {
             Intent intent = new Intent(this, DetailActivity.class);
             intent.putExtra(DetailActivity.EXTRA_IMDB_ID, movie.getImdbId());
-            intent.putExtra(DetailActivity.EXTRA_TITLE, movie.getTitle());
-            intent.putExtra(DetailActivity.EXTRA_YEAR, movie.getYear());
             startActivity(intent);
         });
 
         binding.rvFavorites.setLayoutManager(
                 new GridLayoutManager(this, getResources().getInteger(R.integer.span_count)));
         binding.rvFavorites.setAdapter(adapter);
-    }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        loadFavorites();
-    }
-
-    private void loadFavorites() {
-        Set<String> favIds = store.getAll();
-        List<Movie> favMovies = new ArrayList<>();
-        for (Movie m : FakeData.movies()) {
-            if (favIds.contains(m.getImdbId())) {
-                favMovies.add(m);
-            }
-        }
-        adapter.setMovies(favMovies);
-        binding.tvEmpty.setVisibility(favMovies.isEmpty() ? View.VISIBLE : View.GONE);
+        // Liste mise à jour automatiquement à chaque changement de la table favorites
+        AppDatabase.get(this).favoriteDao().getAll().observe(this, list -> {
+            adapter.setMovies(list);
+            binding.tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
+        });
     }
 }
